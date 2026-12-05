@@ -55,7 +55,7 @@ background/
 **役割**: SharePoint/OneDriveページのURL解析、選択アイテム名・サイト名の読み取り、パンくずデータ構築、Backlog課題ページのURL解析・プロジェクト名/課題名の読み取り、クリップボード書き込み(`docs/architecture.md`のContent Scriptレイヤーに対応)。
 右クリック対象をDOMから検知する設計は廃止し(`docs/architecture.md`の「設計方針の変更」参照)、フォルダー階層は
 現在表示しているページのURLのみを情報源とする。DOMの読み取りは「選択アイテム名」「SharePointサイト名」に限定し、
-`SelectionReader`/`SelectionTracker`/`BreadcrumbRootLabelReader`に閉じ込める。Backlog用のモジュールは`Backlog`接頭辞で区別する
+`SelectionReader`/`SelectionTracker`/`BreadcrumbRootLabelReader`/`SiteHeaderTitleReader`に閉じ込める。Backlog用のモジュールは`Backlog`接頭辞で区別する
 
 **配置ファイル**:
 - `FolderPathResolver.ts`: URLからのフォルダー階層解析・リンク構築・起点ラベルの置き換え(関数ベース)
@@ -63,6 +63,7 @@ background/
 - `SelectionReader.ts`: DOMから選択アイテム名を読み取る(関数ベース。DOM構造依存はここに集約する)
 - `SelectionTracker.ts`: 右クリック直前の選択状態のスナップショット保持
 - `BreadcrumbRootLabelReader.ts`: OneDrive/SharePoint共通のパンくずUIから起点ラベルを読み取る(関数ベース。折りたたみ対策の末尾照合を含む)
+- `SiteHeaderTitleReader.ts`: SharePointのページヘッダーからサイト名を読み取る(関数ベース。SharePointの起点ラベルとして最優先で使う)
 - `BacklogIssueResolver.ts`: URLがBacklogの課題ページかの判定と、課題URL・プロジェクトキーの取得(関数ベース)
 - `BacklogIssueReader.ts`: Backlogの課題ページDOMからプロジェクト名・課題名を読み取る(関数ベース)
 - `BacklogLinkBuilder.ts`: Backlogの課題情報のHTML/プレーンテキスト変換(関数ベース)
@@ -73,7 +74,7 @@ background/
 
 **命名規則**:
 - クラスファイルはPascalCase、責務を表す名詞(接尾辞: `Resolver` / `Builder` / `Reader` / `Tracker` / `Writer`)
-- 状態を持たない純粋ロジック(`FolderPathResolver` / `BreadcrumbBuilder` / `SelectionReader` / `BreadcrumbRootLabelReader` / `Backlog*`)はクラスを使わず関数として実装する
+- 状態を持たない純粋ロジック(`FolderPathResolver` / `BreadcrumbBuilder` / `SelectionReader` / `BreadcrumbRootLabelReader` / `SiteHeaderTitleReader` / `Backlog*`)はクラスを使わず関数として実装する
 
 **依存関係**:
 - 依存可能: `shared/`
@@ -87,6 +88,7 @@ content/
 ├── SelectionReader.ts
 ├── SelectionTracker.ts
 ├── BreadcrumbRootLabelReader.ts
+├── SiteHeaderTitleReader.ts
 ├── BacklogIssueResolver.ts
 ├── BacklogIssueReader.ts
 ├── BacklogLinkBuilder.ts
@@ -126,6 +128,7 @@ tests/unit/
     ├── SelectionReader.test.ts    # jsdom環境(ファイル先頭で `// @vitest-environment jsdom` を指定)
     ├── SelectionTracker.test.ts   # 同上
     ├── BreadcrumbRootLabelReader.test.ts  # 同上
+    ├── SiteHeaderTitleReader.test.ts  # 同上
     ├── BacklogIssueResolver.test.ts
     ├── BacklogIssueReader.test.ts  # jsdom環境
     └── BacklogLinkBuilder.test.ts
@@ -247,6 +250,7 @@ content/    ─┘
 index.ts
   ├─→ FolderPathResolver
   ├─→ SelectionTracker ─→ SelectionReader
+  ├─→ SiteHeaderTitleReader
   ├─→ BreadcrumbRootLabelReader
   ├─→ BreadcrumbBuilder
   ├─→ BacklogIssueResolver
@@ -256,7 +260,7 @@ index.ts
 ```
 
 `FolderPathResolver` / `BreadcrumbBuilder` は純粋なデータ変換ロジックとして、DOMや`navigator.clipboard`(`ClipboardWriter`)に依存しない設計とし、ユニットテストを容易にする。
-DOM構造への依存は`SelectionReader`・`BreadcrumbRootLabelReader`・`BacklogIssueReader`にのみ集約し、他のモジュールへ波及させない。
+DOM構造への依存は`SelectionReader`・`BreadcrumbRootLabelReader`・`SiteHeaderTitleReader`・`BacklogIssueReader`にのみ集約し、他のモジュールへ波及させない。
 
 ## スケーリング戦略
 

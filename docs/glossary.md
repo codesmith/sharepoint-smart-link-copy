@@ -49,12 +49,13 @@
 
 **定義**: パンくずの先頭に表示される、階層のルートを表すラベル
 
-**説明**: ページ自身のパンくずUI([[BreadcrumbRootLabelReader]]参照)の起点側の要素から取得する。階層が深く起点側が折りたたまれている場合は、URLベースの値を使う。
-OneDriveでは「マイファイル」、SharePointチームサイトではサイト名が表示される。取得できない場合は
+**説明**: SharePointチームサイトでは、ページヘッダーに表示されているサイト名([[SiteHeaderTitleReader]]参照)を最優先で使う。
+取得できない場合やOneDriveでは、ページ自身のパンくずUI([[BreadcrumbRootLabelReader]]参照)の起点側の要素(OneDriveでは「マイファイル」)
+から取得する。階層が深く起点側が折りたたまれている場合は、URLベースの値を使う。いずれも取得できない場合は
 URLベースの値(OneDriveは「マイファイル」固定、SharePointはドキュメントライブラリ名。例: `Documents`)に
 フォールバックする。起点セグメントはリンクを持たないプレーンテキストとして表示される
 
-**関連用語**: [[パンくず]]、[[PageContext]]、[[BreadcrumbRootLabelReader]]
+**関連用語**: [[パンくず]]、[[PageContext]]、[[SiteHeaderTitleReader]]、[[BreadcrumbRootLabelReader]]
 
 **使用例**:
 - OneDrive: `マイファイル`
@@ -103,15 +104,28 @@ URLベースの値(OneDriveは「マイファイル」固定、SharePointはド�
 
 **説明**: OneDrive/SharePointは共通のFluent UI製パンくずコンポーネントを使っており、各階層が
 `data-automationid="breadcrumb-crumb"`という安定した自動化属性を持つ(実機のDOMキャプチャで確認済み。
-ハッシュ付きのCSSクラス名とは異なり変化しにくい)。その先頭要素のテキスト(OneDriveでは「マイファイル」、
-SharePointではサイト名)を読み取る。階層が深いと起点側は📁アイコン([[パンくずの折りたたみ]])に隠れるため、全ラベルをURL由来のフォルダー列と末尾から照合し、照合できなかった先頭側の余りを起点とする。見つからなければ`null`を返す(例外にせず、起点は[[起点セグメント]]の
+ハッシュ付きのCSSクラス名とは異なり変化しにくい)。その先頭要素のテキスト(OneDriveでは「マイファイル」)を読み取る。
+なお、SharePointのパンくずUIの起点はサイト名ではなくドキュメントライブラリの表示名(「ドキュメント」等)であるため、
+SharePointのサイト名は[[SiteHeaderTitleReader]]で取得する。階層が深いと起点側は📁アイコン([[パンくずの折りたたみ]])に隠れるため、全ラベルをURL由来のフォルダー列と末尾から照合し、照合できなかった先頭側の余りを起点とする。見つからなければ`null`を返す(例外にせず、起点は[[起点セグメント]]の
 URLベースの値のままになる)
 
 **関連用語**: [[起点セグメント]]
 
 **使用例**: 実際のOneDriveのパンくずDOM(`<span title="マイファイル" class="breadcrumbTextItem_...">`)から
-「マイファイル」を読み取る。SharePointでは同様の構造からサイト名(例:「営業部サイト」)を読み取り、
-パンくずの起点(従来は「Shared Documents」等のライブラリ名)に置き換える
+「マイファイル」を読み取る
+
+### SiteHeaderTitleReader
+
+**定義**: SharePointチームサイトのページヘッダーに表示されているサイト名を読み取る関数(`readSiteHeaderTitle`)
+
+**説明**: 実機のDOMでは`<span data-automationid="SiteHeaderTitle">`の内側にサイト名のテキストがある。
+パンくずUIの折りたたみ([[パンくずの折りたたみ]])の影響を受けずに常に表示されているため、SharePointの[[起点セグメント]]として
+最優先で使う。見つからなければ`null`を返す(例外にせず、[[BreadcrumbRootLabelReader]]にフォールバックする)
+
+**関連用語**: [[起点セグメント]]、[[BreadcrumbRootLabelReader]]
+
+**使用例**: 「MS365検証」サイトで`Shared Documents > あいうえお > 検証`となっていた起点を、
+`MS365検証 > あいうえお > 検証`に置き換える
 
 ### Backlog課題リンク
 

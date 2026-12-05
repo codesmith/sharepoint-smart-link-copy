@@ -238,7 +238,8 @@ function replaceRootLabel(segments: BreadcrumbSegment[], label: string): Breadcr
 **責務**:
 - OneDrive/SharePointページ自身が表示しているパンくずUI(Fluent UI製。`[data-automationid="breadcrumb-crumb"]`で
   各階層の要素を特定できる、実機のDOMキャプチャで確認済みの安定した自動化属性)から、起点側の
-  要素のラベルを読み取る。OneDriveでは「マイファイル」、SharePointではサイト名がここに表示される
+  要素のラベルを読み取る。OneDriveでは「マイファイル」がここに表示される(SharePointではサイト名ではなく
+  ドキュメントライブラリの表示名「ドキュメント」が表示されるため、SharePointのサイト名は`SiteHeaderTitleReader`で取得する)
 - **階層が深いと、パンくずUIは起点側の階層を📁アイコン(オーバーフローメニュー)に折りたたむ**ため、
   「先頭の要素=起点」とはみなさない。全要素のラベルを読み、URL由来のフォルダー列と**末尾から照合**して、
   照合できなかった先頭側の余りの先頭を起点ラベルとする。余りが無ければ起点は折りたたまれているため`null`を返し、
@@ -387,6 +388,7 @@ sequenceDiagram
     participant ContentScript as Content Script(index.ts)
     participant Tracker as SelectionTracker
     participant Resolver as FolderPathResolver
+    participant SiteTitleReader as SiteHeaderTitleReader
     participant RootLabelReader as BreadcrumbRootLabelReader
     participant Builder as BreadcrumbBuilder
     participant Writer as ClipboardWriter
@@ -400,8 +402,14 @@ sequenceDiagram
     Resolver-->>ContentScript: PageContext
     ContentScript->>Resolver: buildAncestorFolders(context)
     Resolver-->>ContentScript: 起点〜現在のフォルダーまでのBreadcrumbSegment[]
-    ContentScript->>RootLabelReader: readBreadcrumbRootLabel(document, segments)
-    RootLabelReader-->>ContentScript: 起点ラベル(マイファイル/サイト名) または null(折りたたみ時)
+    opt SharePointの場合
+        ContentScript->>SiteTitleReader: readSiteHeaderTitle(document)
+        SiteTitleReader-->>ContentScript: サイト名 または null
+    end
+    opt サイト名を取得できなかった場合
+        ContentScript->>RootLabelReader: readBreadcrumbRootLabel(document, segments)
+        RootLabelReader-->>ContentScript: 起点ラベル(マイファイル等) または null(折りたたみ時)
+    end
     opt 起点ラベルを取得できた場合
         ContentScript->>Resolver: replaceRootLabel(segments, 起点ラベル)
         Resolver-->>ContentScript: 起点を置き換えたBreadcrumbSegment[]
@@ -420,8 +428,8 @@ sequenceDiagram
 2. 右クリックの`mousedown`/`contextmenu`(captureフェーズ)で、`SelectionTracker`が選択アイテム名をスナップショットする
 3. ユーザーが「Smart Link Copy」をクリックすると、Background経由でContent Script側の処理が起動する
 4. `FolderPathResolver` が現在のURLから `PageContext` を解析し、起点〜現在のフォルダーまでの階層を構築する
-5. `BreadcrumbRootLabelReader` がページ自身のパンくずUIから起点ラベル(OneDriveなら「マイファイル」、
-   SharePointならサイト名)を読み取り、取得できれば `FolderPathResolver.replaceRootLabel` で起点セグメントを
+5. SharePointの場合は`SiteHeaderTitleReader`がページヘッダーからサイト名を読み取る。取得できなければ
+   `BreadcrumbRootLabelReader` がページ自身のパンくずUIから起点ラベル(OneDriveなら「マイファイル」)を読み取る。取得できれば `FolderPathResolver.replaceRootLabel` で起点セグメントを
    置き換える(取得できなければURLベースの値のまま)
 6. スナップショット(未取得なら現在の選択)から選択アイテム名を取得する
 7. `BreadcrumbBuilder` が階層情報と選択アイテム名を `BreadcrumbResult`(HTML/プレーンテキスト)に変換する
@@ -506,11 +514,14 @@ stateDiagram-v2
 - `viewid` 等、`id` 以外の既存クエリパラメータは元のURLの値をそのまま引き継ぐ
 - 生成したURLを、そのセグメントの `BreadcrumbSegment.url` とする
 
-#### ステップ5: 起点ラベルのパンくずUIラベルへの置き換え
+#### ステップ5: 起点ラベルのサイト名/パンくずUIラベルへの置き換え
 - ステップ3で決定した起点ラベル(SharePointの場合はドキュメントライブラリ名)は、同じ名前
   (「Shared Documents」等)が複数のSharePointサイトで重複しやすく、どのサイトか分かりにくい
-- `BreadcrumbRootLabelReader.readBreadcrumbRootLabel(document, segments)` で、ページ自身のパンくずUIの全要素を
-  URL由来のフォルダー列と末尾から照合して起点側の要素(OneDriveなら「マイファイル」、SharePointならサイト名)を特定する。
+- SharePoint(`siteType === 'sharepoint-site'`)の場合、まず`SiteHeaderTitleReader.readSiteHeaderTitle(document)`で
+  ページヘッダーのサイト名(`[data-automationid="SiteHeaderTitle"]`)を読み取る。パンくずUIの折りたたみの影響を受けない
+- サイト名を取得できなかった場合(OneDriveを含む)、
+  `BreadcrumbRootLabelReader.readBreadcrumbRootLabel(document, segments)` で、ページ自身のパンくずUIの全要素を
+  URL由来のフォルダー列と末尾から照合して起点側の要素(OneDriveなら「マイファイル」)を特定する。
   取得できれば
   `replaceRootLabel(segments, 取得したラベル)` で起点ラベルを置き換える(`url`は`null`のまま変更しない)
 - 取得できない場合(DOM構造が想定外等)は、ステップ3のURLベースの起点ラベルのままにする
@@ -639,6 +650,7 @@ function buildAncestorFolders(context: PageContext): BreadcrumbSegment[] {
   拡張子が別要素の場合、重複除去、選択なし・想定外構造で空配列
 - `BreadcrumbRootLabelReader`: 実際のパンくずDOM構造からの全ラベル取得、title属性/テキストのフォールバック、空白の正規化、
   末尾照合(起点が見えている/折りたたまれている/SharePointのサイト名+ライブラリ名/同名フォルダー/想定外構造)
+- `SiteHeaderTitleReader`: 実際のSharePointのページヘッダーDOM構造からのサイト名取得、空白の正規化、要素なし/空でnull
 - `SelectionTracker`: 右クリックの`mousedown`後に選択が解除されても、`mousedown`時点の選択が保持されること
 - `BacklogIssueResolver.resolveBacklogIssueContext`: 各ドメイン、課題ページ以外でnull、クエリ・ハッシュの除去
 - `BacklogIssueReader`: 実際の課題ページDOMからの取得、件名欄以外の`.markdown-body`を拾わないこと、各フォールバック
@@ -660,7 +672,7 @@ function buildAncestorFolders(context: PageContext): BreadcrumbSegment[] {
   実際のDOM構造に合わせて`SelectionReader`のセレクターを調整する)
 - SharePointチームサイトで実行し、起点がドキュメントライブラリ名ではなくサイト名になることを確認する
   (取得できない場合は、ページのコンソールで`[Smart Link Copy] 起点ラベル`のログを確認し、実際のDOM構造に
-  合わせて`BreadcrumbRootLabelReader`のセレクターを調整する)
+  合わせて`SiteHeaderTitleReader`のセレクターを調整する)。パンくずUIが折りたたまれる深い階層でもサイト名になることを確認する
 - Backlogの課題ページで実行し、「プロジェクト名 > 課題名」と課題URLの2行が貼り付けられることを確認する
   (取得できない場合は、ページのコンソールで`[Smart Link Copy] Backlog`のログを確認する)
 - (自動E2Eは対象がMicrosoft 365/Backlog実環境に依存するため、MVPでは手動確認とする)

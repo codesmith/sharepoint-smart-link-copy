@@ -8,6 +8,7 @@ import {
 import { readSelectedItemNames } from './SelectionReader.js';
 import { SelectionTracker } from './SelectionTracker.js';
 import { readBreadcrumbRootLabel } from './BreadcrumbRootLabelReader.js';
+import { readSiteHeaderTitle } from './SiteHeaderTitleReader.js';
 import { resolveBacklogIssueContext } from './BacklogIssueResolver.js';
 import {
   readBacklogIssueSummary,
@@ -51,10 +52,12 @@ function showErrorToast(message: string): void {
 // 加えて、右クリック対象ではなく「選択されているアイテム」(選択状態は独自メニューの影響を受けない)の
 // 名前を、右クリック直前のスナップショットから取得してパンくずの下に列挙する。
 // URLの`id`パラメータから起点(ドキュメントライブラリ名)を特定できるが、SharePointでは複数サイトで
-// 同じライブラリ名(「Shared Documents」等)が重複しやすい。OneDrive/SharePoint共通のパンくずUI
-// (`[data-automationid="breadcrumb-crumb"]`)の起点側には、OneDriveなら「マイファイル」、SharePointなら
-// サイト名が表示されているため、取得できた場合はそちらを起点ラベルとして優先する。
-// 階層が深いとパンくずUIの起点側が折りたたまれて読めないため、その場合はURLベースの起点のままにする。
+// 同じライブラリ名(「Shared Documents」等)が重複しやすい。そのため起点ラベルは次の優先順で決める。
+// 1. SharePointの場合、ページヘッダーのサイト名(`[data-automationid="SiteHeaderTitle"]`)。
+//    SharePointのパンくずUIの起点はサイト名ではなくライブラリの表示名(「ドキュメント」)のため、ヘッダーから読む。
+// 2. OneDrive/SharePoint共通のパンくずUI(`[data-automationid="breadcrumb-crumb"]`)の起点側(OneDriveの「マイファイル」等)。
+//    階層が深いとパンくずUIの起点側が折りたたまれて読めない。
+// 3. どちらも取得できなければURLベースの起点のまま。
 function buildSharePointContent(): ClipboardContent {
   const context = resolvePageContext(window.location.href);
   if (!context) {
@@ -65,7 +68,11 @@ function buildSharePointContent(): ClipboardContent {
   }
 
   let segments = buildAncestorFolders(context);
-  const rootLabel = readBreadcrumbRootLabel(document, segments);
+  const siteTitle =
+    context.siteType === 'sharepoint-site'
+      ? readSiteHeaderTitle(document)
+      : null;
+  const rootLabel = siteTitle ?? readBreadcrumbRootLabel(document, segments);
   // 実機でDOM構造が想定と異なり起点ラベルを取得できない場合の切り分け用
   console.debug('[Smart Link Copy] 起点ラベル', rootLabel);
   if (rootLabel) {

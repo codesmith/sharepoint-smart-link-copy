@@ -92,7 +92,8 @@ SharePointチームサイトでは、URLから特定できる起点(ドキュメ
 実機のDOMキャプチャで確認したところ、OneDrive/SharePointは共通のFluent UI製パンくずコンポーネントを使っており、
 各階層が`[data-automationid="breadcrumb-crumb"]`という安定した自動化属性を持つ(ハッシュ付きのCSSクラス名
 (`breadcrumbTextItem_e8d4563a`等)とは異なり、ビルドが変わっても変化しにくい)。その先頭要素のテキストは、
-OneDriveでは「マイファイル」、SharePointではサイト名を表している。`BreadcrumbRootLabelReader`はこの要素を
+OneDriveでは「マイファイル」を表している(SharePointでは、当初サイト名と想定していたが、実機ではドキュメントライブラリの
+表示名「ドキュメント」であった。後述)。`BreadcrumbRootLabelReader`はこの要素を
 読み取る(当初はSharePoint限定でページヘッダーの見出し要素を推測ベースで読んでいたが、実機確認の結果、
 OneDrive/SharePoint共通のパンくずUIを読む方式に置き換えた)。
 
@@ -106,7 +107,16 @@ OneDrive/SharePoint共通のパンくずUIを読む方式に置き換えた)。
   (例外にしない)
 - OneDrive/SharePointどちらの`siteType`でも同じロジックを適用する(サイト種別で分岐しない)
 
-`SelectionReader`と同様、DOM依存は`BreadcrumbRootLabelReader`に閉じ込め、`FolderPathResolver`自体は
+#### SharePointのページヘッダーからのサイト名取得
+
+実機(SharePointチームサイト)で確認したところ、パンくずUIの起点はサイト名ではなくドキュメントライブラリの表示名
+(「ドキュメント」)であり、さらに階層が深いと折りたたまれて`Shared Documents > …`(URLベース)になっていた。
+そのため、SharePoint(`siteType === 'sharepoint-site'`)では、ページヘッダーのサイト名
+(`[data-automationid="SiteHeaderTitle"]`。実機のDOMキャプチャで確認済み)を`SiteHeaderTitleReader`で読み、
+起点ラベルとして最優先で使う。ヘッダーはパンくずの折りたたみに関係なく常に表示されている。
+起点ラベルの優先順位は「(SharePointのみ)ページヘッダーのサイト名 → パンくずUIの起点ラベル → URLベースの値」とする。
+
+`SelectionReader`と同様、DOM依存は`BreadcrumbRootLabelReader`/`SiteHeaderTitleReader`に閉じ込め、`FolderPathResolver`自体は
 純粋関数のまま保つ。
 
 ### Backlog課題リンクコピーの追加(対応サービスの拡大)
@@ -241,7 +251,7 @@ Content Scriptが存在しない場合は`sendMessage`が「Receiving end does n
 ### ユニットテスト
 - **フレームワーク**: Vitest
 - **対象**: `FolderPathResolver`(URL解析・階層構築・起点ラベル置き換えロジック)、`BreadcrumbBuilder`(パンくず・選択アイテム一覧の合成ロジック)、
-  `BacklogIssueResolver`/`BacklogLinkBuilder`、HTMLエスケープ処理、`SelectionReader`/`SelectionTracker`/`BreadcrumbRootLabelReader`/`BacklogIssueReader`(jsdom環境)
+  `BacklogIssueResolver`/`BacklogLinkBuilder`、HTMLエスケープ処理、`SelectionReader`/`SelectionTracker`/`BreadcrumbRootLabelReader`/`SiteHeaderTitleReader`/`BacklogIssueReader`(jsdom環境)
 - **カバレッジ目標**: 上記のロジック部分について80%以上
 
 ### 統合テスト
@@ -268,6 +278,8 @@ Content Scriptが存在しない場合は`sendMessage`が「Receiving end does n
   (`data-automationid="breadcrumb-crumb"`)に依存する。実機のDOMキャプチャに基づいて実装しているが、
   Microsoft側のUI変更で取得できなくなる可能性はある。取得できない場合はURLベースの値にフォールバックするため
   機能自体は継続する
+- SharePointのサイト名の読み取り(`SiteHeaderTitleReader`)はページヘッダーのDOM構造(`data-automationid="SiteHeaderTitle"`)に
+  依存する。取得できない場合はパンくずUI/URLベースの値にフォールバックするため機能自体は継続する
 - Backlogの課題名・プロジェクト名の読み取り(`BacklogIssueReader`)はBacklogのDOM構造(`data-testid="issueSummary"`・
   `.header-icon-set__name`等)に依存する。BacklogのUI変更で課題名が取得できなくなった場合はエラーになるため、
   セレクターの調整が必要になる
