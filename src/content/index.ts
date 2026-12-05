@@ -2,6 +2,7 @@ import { buildBreadcrumbResult } from './BreadcrumbBuilder.js';
 import { ClipboardWriter } from './ClipboardWriter.js';
 import {
   buildAncestorFolders,
+  buildItemLink,
   replaceRootLabel,
   resolvePageContext,
 } from './FolderPathResolver.js';
@@ -84,7 +85,9 @@ function buildSharePointContent(): ClipboardContent {
   // 実機でDOM構造が想定と異なり選択アイテムを取得できない場合の切り分け用
   console.debug('[Smart Link Copy] 選択アイテム', selectedItems);
 
-  return buildBreadcrumbResult(segments, selectedItems);
+  return buildBreadcrumbResult(segments, selectedItems, (name) =>
+    buildItemLink(context, name)
+  );
 }
 
 // Backlogの課題ページでは「プロジェクト名 > 課題名」と課題URLをコピーする。

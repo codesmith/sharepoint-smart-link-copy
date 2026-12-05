@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildAncestorFolders,
+  buildItemLink,
   resolvePageContext,
 } from '../../../src/content/FolderPathResolver';
 import { buildBreadcrumbResult } from '../../../src/content/BreadcrumbBuilder';
@@ -98,5 +99,44 @@ describe('Smart Link Copy(現在地のパンくずコピー)', () => {
 
     // Then: 検証
     expect(result.text).toBe('マイファイル > ◆自己紹介');
+  });
+
+  it('SharePointで選択アイテムがある場合、HTMLのアイテム名がそのファイルを開くリンク(?web=1)になる', () => {
+    // Given: 準備(実機の「MS365検証」サイトで「あいうえお > 検証」を開き、Book.xlsxを選択している状態)
+    const url =
+      'https://benriya7.sharepoint.com/sites/MS365/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FMS365%2FShared%20Documents%2F%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%2F%E6%A4%9C%E8%A8%BC&viewid=8a384ccc%2D7c6b%2D4304%2Dae79%2Db00499790b2e';
+
+    // When: 実行
+    const context = resolvePageContext(url)!;
+    const segments = buildAncestorFolders(context);
+    const result = buildBreadcrumbResult(segments, ['Book.xlsx'], (name) =>
+      buildItemLink(context, name)
+    );
+
+    // Then: 検証
+    expect(result.html).toContain(
+      '<br>　┗ <a href="https://benriya7.sharepoint.com/sites/MS365/Shared%20Documents/%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A/%E6%A4%9C%E8%A8%BC/Book.xlsx?web=1">Book.xlsx</a>'
+    );
+    expect(result.text).toBe(
+      'Shared Documents > あいうえお > 検証\n　┗ Book.xlsx'
+    );
+  });
+
+  it('OneDrive(個人)では選択アイテムはリンクなしのままになる', () => {
+    // Given: 準備
+    const url =
+      'https://onedrive.live.com/my?id=' +
+      encodeURIComponent('/personal/00d5c5517f1d115b/Documents/◆自己紹介');
+
+    // When: 実行
+    const context = resolvePageContext(url)!;
+    const segments = buildAncestorFolders(context);
+    const result = buildBreadcrumbResult(segments, ['Book.xlsx'], (name) =>
+      buildItemLink(context, name)
+    );
+
+    // Then: 検証
+    expect(result.html).toContain('<br>　┗ Book.xlsx');
+    expect(result.html).not.toContain('Book.xlsx</a>');
   });
 });

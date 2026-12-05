@@ -129,3 +129,26 @@ export function replaceRootLabel(
 
   return [{ label, url: null }, ...segments.slice(1)];
 }
+
+// SharePointでは、現在のフォルダーのサーバー相対パス(`id`パラメータ)にアイテム名を連結した直接パスで
+// ファイルを開ける(実機で確認済み)。ただし直接パスのままだとOfficeファイルはダウンロードになるため、
+// ブラウザ(Office Online)で開く`?web=1`を付ける。
+// なお`Forms/AllItems.aspx?id=<ファイルパス>`の形式はファイルを空のフォルダーとして表示してしまうため使えない。
+// OneDrive(個人。onedrive.live.com)は直接パス形式で開けないため、リンクを付けない(null)。
+export function buildItemLink(
+  context: PageContext,
+  itemName: string
+): string | null {
+  if (context.siteType === 'onedrive-personal') {
+    return null;
+  }
+
+  const pathSegments = [
+    ...context.idParam.split('/').filter(Boolean),
+    itemName,
+  ];
+  const encodedPath = pathSegments
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  return `${context.origin}/${encodedPath}?web=1`;
+}

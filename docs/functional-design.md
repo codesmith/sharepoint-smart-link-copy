@@ -161,7 +161,7 @@ interface BacklogIssueLink {
 |------|------|
 | 1行目 | 現在のフォルダーのパンくず(従来通り) |
 | 2行目以降 | 選択アイテム1件につき1行。行頭に`　┗ `(全角スペース U+3000 + `┗` U+2517 + 半角スペース)、続けてアイテム名 |
-| アイテム名 | リンクなし。HTML出力ではエスケープする |
+| アイテム名 | HTML出力では、SharePointならそのアイテムを開くリンク(`FolderPathResolver.buildItemLink`)、OneDrive(個人)ならリンクなし。名前・URLはエスケープする。plain textは名前のみ |
 | 順序 | 画面上の表示順(DOM順) |
 | 0件のとき | 2行目以降を出力しない(末尾に改行も付けない) |
 | plain text | 行区切りは`\n` |
@@ -229,7 +229,14 @@ DOM/Chrome APIに依存しない純粋なURL文字列処理のみのため、ク
 function resolvePageContext(url: string): PageContext | null;
 function buildAncestorFolders(context: PageContext): BreadcrumbSegment[]; // 起点〜現在のフォルダーまでの全階層
 function replaceRootLabel(segments: BreadcrumbSegment[], label: string): BreadcrumbSegment[]; // 起点セグメントのラベルのみ置き換える(urlはnullのまま)
+function buildItemLink(context: PageContext, itemName: string): string | null; // 選択アイテムを開くURL(OneDrive個人はnull)
 ```
+
+`buildItemLink`は、`id`パラメータ(現在のフォルダーのサーバー相対パス)にアイテム名を足し、各セグメントを
+`encodeURIComponent`して`origin`に連結し、`?web=1`を付ける。実機で次のとおり確認済み:
+- `Forms/AllItems.aspx?id=<ファイルのパス>`: ファイルを空のフォルダーとして表示してしまう(使えない)
+- 直接パスのみ: Officeファイルがダウンロードされる(使えない)
+- 直接パス + `?web=1`: Excel Online等のブラウザで開ける(採用)
 
 **依存関係**: なし(URL文字列処理のみ)
 
@@ -312,7 +319,11 @@ class SelectionTracker {
 こちらも`FolderPathResolver`と同様、DOM/Chrome APIに依存しない純粋関数として実装する。
 
 ```typescript
-function buildBreadcrumbResult(segments: BreadcrumbSegment[], selectedItems?: string[]): BreadcrumbResult;
+function buildBreadcrumbResult(
+  segments: BreadcrumbSegment[],
+  selectedItems?: string[],
+  toItemUrl?: (name: string) => string | null // アイテムのURL。nullならリンクなし(既定は全てnull)
+): BreadcrumbResult;
 ```
 
 **依存関係**: なし(純粋なデータ変換処理)
@@ -416,7 +427,7 @@ sequenceDiagram
     end
     ContentScript->>Tracker: getSnapshot()
     Tracker-->>ContentScript: 選択アイテム名[]
-    ContentScript->>Builder: buildBreadcrumbResult(segments, selectedItems)
+    ContentScript->>Builder: buildBreadcrumbResult(segments, selectedItems, name => buildItemLink(context, name))
     Builder-->>ContentScript: BreadcrumbResult
     ContentScript->>Writer: write(result)
     Writer->>Writer: navigator.clipboard.write()

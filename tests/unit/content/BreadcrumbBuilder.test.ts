@@ -138,4 +138,53 @@ describe('buildBreadcrumbResult', () => {
       expect(result.text).toContain('　┗ <注意>資料&メモ.pptx');
     });
   });
+
+  describe('選択アイテムのリンク', () => {
+    const fileUrl =
+      'https://contoso.sharepoint.com/sites/TeamA/Documents/Book.xlsx?web=1';
+
+    it('toItemUrlがURLを返す場合、htmlのアイテム名をリンクにし、textは名前のみのままにする', () => {
+      // Given/When: 準備と実行
+      const result = buildBreadcrumbResult(
+        segments,
+        ['Book.xlsx'],
+        () => fileUrl
+      );
+
+      // Then: 検証
+      expect(result.html).toContain(
+        '<br>　┗ <a href="' + fileUrl + '">Book.xlsx</a>'
+      );
+      expect(result.text).toBe(
+        'マイファイル > ■勉強会資料 > _old\n　┗ Book.xlsx'
+      );
+    });
+
+    it('toItemUrlがnullを返すアイテムはリンクにしない', () => {
+      // Given/When: 準備と実行
+      const result = buildBreadcrumbResult(
+        segments,
+        ['Book.xlsx', 'memo.txt'],
+        (name) => (name === 'Book.xlsx' ? fileUrl : null)
+      );
+
+      // Then: 検証
+      expect(result.html).toContain('<br>　┗ memo.txt');
+      expect(result.html).not.toContain('memo.txt</a>');
+    });
+
+    it('リンク付きのアイテム名とURLをHTMLエスケープする', () => {
+      // Given/When: 準備と実行
+      const result = buildBreadcrumbResult(
+        segments,
+        ['<注意>&.xlsx'],
+        () => 'https://example.com/a?x=1&y="2"'
+      );
+
+      // Then: 検証
+      expect(result.html).toContain(
+        '<a href="https://example.com/a?x=1&amp;y=&quot;2&quot;">&lt;注意&gt;&amp;.xlsx</a>'
+      );
+    });
+  });
 });

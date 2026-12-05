@@ -23,9 +23,20 @@ function toSegmentHtml(segment: BreadcrumbSegment): string {
   return `<a href="${escapeHtml(segment.url)}">${label}</a>`;
 }
 
+function toItemHtml(name: string, url: string | null): string {
+  const label = escapeHtml(name);
+  if (!url) {
+    return label;
+  }
+  return `<a href="${escapeHtml(url)}">${label}</a>`;
+}
+
+// toItemUrl: 選択アイテム名からそのアイテム自体へのURLを返す(リンクを付けられない場合はnull)。
+// HTML出力でのみアイテム名をリンク化し、プレーンテキスト出力は名前のみのままにする。
 export function buildBreadcrumbResult(
   segments: BreadcrumbSegment[],
-  selectedItems: string[] = []
+  selectedItems: string[] = [],
+  toItemUrl: (name: string) => string | null = () => null
 ): BreadcrumbResult {
   const breadcrumbText = segments
     .map((segment) => segment.label)
@@ -40,7 +51,9 @@ export function buildBreadcrumbResult(
   ];
   const htmlLines = [
     breadcrumbHtml,
-    ...selectedItems.map((name) => `${ITEM_LINE_PREFIX}${escapeHtml(name)}`),
+    ...selectedItems.map(
+      (name) => `${ITEM_LINE_PREFIX}${toItemHtml(name, toItemUrl(name))}`
+    ),
   ];
 
   return {

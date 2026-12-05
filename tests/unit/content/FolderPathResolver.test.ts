@@ -3,6 +3,7 @@ import {
   resolvePageContext,
   buildAncestorFolders,
   replaceRootLabel,
+  buildItemLink,
 } from '../../../src/content/FolderPathResolver';
 
 const ONEDRIVE_URL =
@@ -186,6 +187,47 @@ describe('FolderPathResolver', () => {
 
       // Then: 検証
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('buildItemLink', () => {
+    it('実機で確認した形式(現在のフォルダーの直接パス + アイテム名 + ?web=1)のURLを構築する', () => {
+      // Given: 準備(実機のアドレスバーURL)
+      const context = resolvePageContext(
+        'https://benriya7.sharepoint.com/sites/MS365/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FMS365%2FShared%20Documents%2F%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%2F%E6%A4%9C%E8%A8%BC&viewid=8a384ccc%2D7c6b%2D4304%2Dae79%2Db00499790b2e'
+      )!;
+
+      // When: 実行
+      const link = buildItemLink(context, 'Book.xlsx');
+
+      // Then: 検証(ユーザーがExcel Onlineで開けることを確認したURLと完全一致)
+      expect(link).toBe(
+        'https://benriya7.sharepoint.com/sites/MS365/Shared%20Documents/%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A/%E6%A4%9C%E8%A8%BC/Book.xlsx?web=1'
+      );
+    });
+
+    it('アイテム名に含まれるスペース・#・%・?・/をエンコードする', () => {
+      // Given: 準備
+      const context = resolvePageContext(SHAREPOINT_URL)!;
+
+      // When: 実行
+      const link = buildItemLink(context, 'a b#1%?/x.docx');
+
+      // Then: 検証
+      expect(link).toBe(
+        'https://contoso.sharepoint.com/sites/TeamA/Documents/ProjectX/Design/a%20b%231%25%3F%2Fx.docx?web=1'
+      );
+    });
+
+    it('OneDrive(個人)では直接パスで開けないためnullを返す', () => {
+      // Given: 準備
+      const context = resolvePageContext(ONEDRIVE_URL)!;
+
+      // When: 実行
+      const link = buildItemLink(context, 'Book.xlsx');
+
+      // Then: 検証
+      expect(link).toBeNull();
     });
   });
 });
