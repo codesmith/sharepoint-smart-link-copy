@@ -13,6 +13,42 @@ function detectSiteType(hostname: string): SiteType | null {
   return null;
 }
 
+// SharePointのドキュメントライブラリのビューページは `/sites/<サイト名>/<ライブラリ名>/Forms/AllItems.aspx` という
+// pathnameを持つ。`Forms`セグメントの位置を返す(先頭にある、または見つからない場合は-1)。
+function findFormsIndex(pathSegments: string[]): number {
+  const index = pathSegments.findIndex(
+    (segment) => segment.toLowerCase() === 'forms'
+  );
+  return index > 0 ? index : -1;
+}
+
+function decodePathSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+// ライブラリのトップ階層を表示しているURLには`id`パラメータが無い。SharePointの場合は、pathnameの`Forms`の
+// 手前まで(`/sites/<サイト名>/<ライブラリ名>`)を現在地のパスとみなす。それ以外はnull。
+function resolveIdParamFromPathname(
+  siteType: SiteType,
+  pathname: string
+): string | null {
+  if (siteType !== 'sharepoint-site') {
+    return null;
+  }
+  const pathSegments = pathname.split('/').filter(Boolean);
+  const formsIndex = findFormsIndex(pathSegments);
+  if (formsIndex < 0) {
+    return null;
+  }
+  return (
+    '/' + pathSegments.slice(0, formsIndex).map(decodePathSegment).join('/')
+  );
+}
+
 export function resolvePageContext(url: string): PageContext | null {
   let parsed: URL;
   try {
@@ -21,13 +57,16 @@ export function resolvePageContext(url: string): PageContext | null {
     return null;
   }
 
-  const idParam = parsed.searchParams.get('id');
-  if (!idParam) {
+  const siteType = detectSiteType(parsed.hostname);
+  if (!siteType) {
     return null;
   }
 
-  const siteType = detectSiteType(parsed.hostname);
-  if (!siteType) {
+  const idParam = parsed.searchParams.get('id');
+  const folderPath = idParam
+    ? decodeURIComponent(idParam)
+    : resolveIdParamFromPathname(siteType, parsed.pathname);
+  if (!folderPath) {
     return null;
   }
 
@@ -35,7 +74,7 @@ export function resolvePageContext(url: string): PageContext | null {
     siteType,
     origin: parsed.origin,
     pathname: parsed.pathname,
-    idParam: decodeURIComponent(idParam),
+    idParam: folderPath,
     viewId: parsed.searchParams.get('viewid') ?? undefined,
   };
 }
@@ -53,9 +92,7 @@ function resolveSharePointRootIndex(
   idSegments: string[]
 ): number {
   const pathSegments = context.pathname.split('/').filter(Boolean);
-  const formsIndex = pathSegments.findIndex(
-    (segment) => segment.toLowerCase() === 'forms'
-  );
+  const formsIndex = findFormsIndex(pathSegments);
 
   if (formsIndex > 0) {
     const sitePathSegments = pathSegments.slice(0, formsIndex - 1);
@@ -85,6 +122,24 @@ function buildLinkForPath(
   return link.toString();
 }
 
+// 起点セグメントのリンク。SharePointのライブラリのビューページなら、`id`を付けないライブラリのトップ
+// (トップ階層を表示しているときのURLと同じ形。`viewid`のみ引き継ぎ、`FolderCTID`等は付けない)にする。
+// OneDrive(個人)や想定外のURL構造ではリンクを付けない(null)。
+function buildRootLink(context: PageContext): string | null {
+  if (context.siteType !== 'sharepoint-site') {
+    return null;
+  }
+  const pathSegments = context.pathname.split('/').filter(Boolean);
+  if (findFormsIndex(pathSegments) < 0) {
+    return null;
+  }
+  const link = new URL(context.origin + context.pathname);
+  if (context.viewId) {
+    link.searchParams.set('viewid', context.viewId);
+  }
+  return link.toString();
+}
+
 export function buildAncestorFolders(
   context: PageContext
 ): BreadcrumbSegment[] {
@@ -103,7 +158,9 @@ export function buildAncestorFolders(
   const folderSegments = segments.slice(rootIndex + 1);
   const basePathSegments = segments.slice(0, rootIndex + 1);
 
-  const result: BreadcrumbSegment[] = [{ label: rootLabel, url: null }];
+  const result: BreadcrumbSegment[] = [
+    { label: rootLabel, url: buildRootLink(context) },
+  ];
 
   folderSegments.forEach((name, index) => {
     const partialPath = [
@@ -118,7 +175,7 @@ export function buildAncestorFolders(
 
 // SharePointでは起点ラベル(ドキュメントライブラリ名)が複数サイトで重複しやすく、どのサイトの資料か
 // 分かりにくいため、呼び出し側(index.ts)がDOMから読み取ったサイト名で起点ラベルのみを置き換える。
-// urlは常にnull(起点はリンクを持たない)のため変更しない。
+// 起点のurl(SharePointならライブラリのトップへのリンク)はそのまま維持する。
 export function replaceRootLabel(
   segments: BreadcrumbSegment[],
   label: string
@@ -127,7 +184,7 @@ export function replaceRootLabel(
     return segments;
   }
 
-  return [{ label, url: null }, ...segments.slice(1)];
+  return [{ ...segments[0], label }, ...segments.slice(1)];
 }
 
 // SharePointでは、現在のフォルダーのサーバー相対パス(`id`パラメータ)にアイテム名を連結した直接パスで

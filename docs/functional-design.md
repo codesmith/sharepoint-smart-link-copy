@@ -83,13 +83,13 @@ DOM依存(`BacklogIssueReader`)は専用モジュールに閉じ込める。
 ```typescript
 interface BreadcrumbSegment {
   label: string;      // 表示名(フォルダー名、または起点ラベル)
-  url: string | null; // リンク先URL。null の場合はプレーンテキスト表示(起点セグメントのみ)
+  url: string | null; // リンク先URL。null の場合はプレーンテキスト表示(OneDrive(個人)等の起点セグメントのみ)
 }
 ```
 
 **制約**:
 - `label` は空文字にならない
-- 起点セグメント(先頭)は必ず `url: null`
+- 起点セグメント(先頭)は、SharePointのライブラリのビューページならライブラリのトップへのURL、それ以外(OneDrive(個人)、想定外のURL構造)は `url: null`
 - 起点以外のフォルダーセグメント(現在表示しているフォルダー自身を含む)は必ず `url` に実際のフォルダーURLを持つ
 
 ### エンティティ: PageContext
@@ -228,7 +228,7 @@ DOM/Chrome APIに依存しない純粋なURL文字列処理のみのため、ク
 ```typescript
 function resolvePageContext(url: string): PageContext | null;
 function buildAncestorFolders(context: PageContext): BreadcrumbSegment[]; // 起点〜現在のフォルダーまでの全階層
-function replaceRootLabel(segments: BreadcrumbSegment[], label: string): BreadcrumbSegment[]; // 起点セグメントのラベルのみ置き換える(urlはnullのまま)
+function replaceRootLabel(segments: BreadcrumbSegment[], label: string): BreadcrumbSegment[]; // 起点セグメントのラベルのみ置き換える(urlは維持)
 function buildItemLink(context: PageContext, itemName: string): string | null; // 選択アイテムを開くURL(OneDrive個人はnull)
 ```
 
@@ -507,7 +507,11 @@ stateDiagram-v2
 - `/` 区切りでパスセグメント配列に分割する
   - 例: `/personal/00d5c5517f1d115b/Documents/■勉強会資料/_old` →
     `['personal', '00d5c5517f1d115b', 'Documents', '■勉強会資料', '_old']`
-- `id` パラメータが存在しない場合 → 解析失敗(`null`)を返す
+- `id` パラメータが存在しない場合:
+  - SharePointで、pathnameに`Forms`セグメントがある(ライブラリのトップ階層を表示している)場合は、`Forms`の手前まで
+    (`/sites/<サイト名>/<ライブラリ名>`)をデコードして現在地のパスとする
+    - 例: `/sites/msteams_fc25dc/Shared%20Documents/Forms/AllItems.aspx?viewid=…` → `/sites/msteams_fc25dc/Shared Documents`
+  - それ以外は解析失敗(`null`)を返す
 
 #### ステップ3: 起点セグメントの決定とパスの正規化
 - `siteType = 'onedrive-personal'` の場合:
@@ -518,6 +522,8 @@ stateDiagram-v2
   - 起点ラベルはドキュメントライブラリ名(pathnameの`Forms`セグメントの直前から特定。見つからない場合は
     idパラメータの先頭セグメントをフォールバックとして使う)
   - 起点より前のサイトパス部分(`sites/<サイト名>` 等)はパンくずに含めない
+  - 起点のURLは、pathnameに`Forms`がある場合、`origin + pathname`(`id`なし)に`viewid`だけを引き継いだ
+    ライブラリのトップとする(`FolderCTID`等は付けない)。`Forms`が無い場合はリンクなし(`null`)
 
 #### ステップ4: 各階層のURL再構築
 - 起点より後ろの各セグメント(現在のフォルダー自身を含む)について、先頭からそのセグメントまでを連結した
@@ -534,7 +540,7 @@ stateDiagram-v2
   `BreadcrumbRootLabelReader.readBreadcrumbRootLabel(document, segments)` で、ページ自身のパンくずUIの全要素を
   URL由来のフォルダー列と末尾から照合して起点側の要素(OneDriveなら「マイファイル」)を特定する。
   取得できれば
-  `replaceRootLabel(segments, 取得したラベル)` で起点ラベルを置き換える(`url`は`null`のまま変更しない)
+  `replaceRootLabel(segments, 取得したラベル)` で起点ラベルを置き換える(`url`は変更しない)
 - 取得できない場合(DOM構造が想定外等)は、ステップ3のURLベースの起点ラベルのままにする
   (パンくずのコピー自体は失敗させない)
 

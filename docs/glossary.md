@@ -53,7 +53,7 @@
 取得できない場合やOneDriveでは、ページ自身のパンくずUI([[BreadcrumbRootLabelReader]]参照)の起点側の要素(OneDriveでは「マイファイル」)
 から取得する。階層が深く起点側が折りたたまれている場合は、URLベースの値を使う。いずれも取得できない場合は
 URLベースの値(OneDriveは「マイファイル」固定、SharePointはドキュメントライブラリ名。例: `Documents`)に
-フォールバックする。起点セグメントはリンクを持たないプレーンテキストとして表示される
+フォールバックする。SharePointの起点セグメントはドキュメントライブラリのトップへのリンク、OneDrive(個人)はリンクを持たないプレーンテキストとして表示される
 
 **関連用語**: [[パンくず]]、[[PageContext]]、[[SiteHeaderTitleReader]]、[[BreadcrumbRootLabelReader]]
 

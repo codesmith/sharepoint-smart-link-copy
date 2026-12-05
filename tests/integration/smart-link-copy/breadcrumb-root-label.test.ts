@@ -74,7 +74,10 @@ describe('Smart Link Copy(パンくずUIからの起点ラベル取得)', () => 
     // Then: 検証
     expect(rootLabel).toBe('営業部サイト');
     expect(result.text).toBe('営業部サイト > 2025年度 > 議事録');
-    expect(result.segments[0].url).toBeNull();
+    // サイト名に置き換えても、起点のライブラリのトップへのリンクは維持される
+    expect(result.segments[0].url).toBe(
+      'https://contoso.sharepoint.com/sites/Sales/Documents/Forms/AllItems.aspx'
+    );
   });
 
   it('パンくずUIから取得できない場合、従来通りURLベースの起点(ドキュメントライブラリ名)のままになる', () => {

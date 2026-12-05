@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildAncestorFolders,
+  buildItemLink,
   replaceRootLabel,
   resolvePageContext,
 } from '../../../src/content/FolderPathResolver';
@@ -110,5 +111,32 @@ describe('Smart Link Copy(SharePointのページヘッダーからのサイト�
 
     // Then: 検証
     expect(text).toBe('マイファイル > ◆自己紹介');
+  });
+
+  it('ライブラリのトップ階層(idなし)でも失敗せず、サイト名(ライブラリのトップへのリンク)と選択アイテムのリンクになる', () => {
+    // Given: 準備(実機の「無し(個人利用)」サイトのトップ階層URL。Generalフォルダーを選択している状態)
+    const url =
+      'https://benriya7.sharepoint.com/sites/msteams_fc25dc/Shared%20Documents/Forms/AllItems.aspx?viewid=8a384ccc%2D7c6b%2D4304%2Dae79%2Db00499790b2e&FolderCTID=0x01200094E92A4FBC59744983152974C4C7C448';
+    const dom = createDom(
+      '<span data-automationid="SiteHeaderTitle"><span id="SiteHeaderTitle">無し(個人利用)</span></span>'
+    );
+
+    // When: 実行
+    const context = resolvePageContext(url)!;
+    let segments = buildAncestorFolders(context);
+    const siteTitle = readSiteHeaderTitle(dom);
+    if (siteTitle) {
+      segments = replaceRootLabel(segments, siteTitle);
+    }
+    const result = buildBreadcrumbResult(segments, ['General'], (name) =>
+      buildItemLink(context, name)
+    );
+
+    // Then: 検証
+    expect(result.text).toBe('無し(個人利用)\n　┗ General');
+    expect(result.html).toBe(
+      '<a href="https://benriya7.sharepoint.com/sites/msteams_fc25dc/Shared%20Documents/Forms/AllItems.aspx?viewid=8a384ccc-7c6b-4304-ae79-b00499790b2e">無し(個人利用)</a>' +
+        '<br>　┗ <a href="https://benriya7.sharepoint.com/sites/msteams_fc25dc/Shared%20Documents/General?web=1">General</a>'
+    );
   });
 });

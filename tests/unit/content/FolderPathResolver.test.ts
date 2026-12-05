@@ -9,6 +9,10 @@ import {
 const ONEDRIVE_URL =
   'https://onedrive.live.com/my?id=%2Fpersonal%2F00d5c5517f1d115b%2FDocuments%2F%E2%96%A0%E5%8B%89%E5%BC%B7%E4%BC%9A%E8%B3%87%E6%96%99%2F%5Fold&viewid=2a6deb66%2D3a2f%2D4309%2Db04f%2Dd0cc7d8819f7';
 
+// ドキュメントライブラリのトップ階層を表示しているURL(idパラメータが無い。実機で取得)
+const SHAREPOINT_TOP_URL =
+  'https://benriya7.sharepoint.com/sites/msteams_fc25dc/Shared%20Documents/Forms/AllItems.aspx?viewid=8a384ccc%2D7c6b%2D4304%2Dae79%2Db00499790b2e&FolderCTID=0x01200094E92A4FBC59744983152974C4C7C448';
+
 const SHAREPOINT_URL =
   'https://contoso.sharepoint.com/sites/TeamA/Documents/Forms/AllItems.aspx?id=%2Fsites%2FTeamA%2FDocuments%2FProjectX%2FDesign';
 
@@ -41,6 +45,28 @@ describe('FolderPathResolver', () => {
       expect(context).not.toBeNull();
       expect(context?.siteType).toBe('sharepoint-site');
       expect(context?.idParam).toBe('/sites/TeamA/Documents/ProjectX/Design');
+    });
+
+    it('SharePointのトップ階層(idなし)では、pathnameのFormsの手前までを現在地のパスとする', () => {
+      // Given/When: 準備と実行
+      const context = resolvePageContext(SHAREPOINT_TOP_URL);
+
+      // Then: 検証
+      expect(context).toMatchObject({
+        siteType: 'sharepoint-site',
+        idParam: '/sites/msteams_fc25dc/Shared Documents',
+        viewId: '8a384ccc-7c6b-4304-ae79-b00499790b2e',
+      });
+    });
+
+    it('SharePointでidが無く、pathnameにFormsも無い場合はnullを返す', () => {
+      // Given/When: 準備と実行
+      const context = resolvePageContext(
+        'https://contoso.sharepoint.com/sites/TeamA/SitePages/Home.aspx'
+      );
+
+      // Then: 検証
+      expect(context).toBeNull();
     });
 
     it('idパラメータが存在しない場合はnullを返す', () => {
@@ -134,7 +160,10 @@ describe('FolderPathResolver', () => {
         'ProjectX',
         'Design',
       ]);
-      expect(segments[0].url).toBeNull();
+      // 起点はidを付けないドキュメントライブラリのトップへのリンクになる
+      expect(segments[0].url).toBe(
+        'https://contoso.sharepoint.com/sites/TeamA/Documents/Forms/AllItems.aspx'
+      );
     });
 
     it('SharePointでFormsセグメントが見つからない場合は先頭セグメントを起点にフォールバックする', () => {
@@ -151,11 +180,29 @@ describe('FolderPathResolver', () => {
         'Shared Documents',
         'ProjectX',
       ]);
+      // ライブラリのビューページではないため、起点はリンクにしない
+      expect(segments[0].url).toBeNull();
+    });
+
+    it('SharePointのトップ階層(idなし)では起点のみとなり、起点はviewidを引き継いだライブラリのトップへのリンクになる', () => {
+      // Given: 準備(実機のトップ階層URL。FolderCTIDは引き継がない)
+      const context = resolvePageContext(SHAREPOINT_TOP_URL)!;
+
+      // When: 実行
+      const segments = buildAncestorFolders(context);
+
+      // Then: 検証
+      expect(segments).toEqual([
+        {
+          label: 'Shared Documents',
+          url: 'https://benriya7.sharepoint.com/sites/msteams_fc25dc/Shared%20Documents/Forms/AllItems.aspx?viewid=8a384ccc-7c6b-4304-ae79-b00499790b2e',
+        },
+      ]);
     });
   });
 
   describe('replaceRootLabel', () => {
-    it('先頭セグメントのラベルのみを置き換え、urlはnullのままにする', () => {
+    it('先頭セグメントのラベルのみを置き換え、urlは維持する', () => {
       // Given: 準備
       const context = resolvePageContext(SHAREPOINT_URL)!;
       const segments = buildAncestorFolders(context);
@@ -164,7 +211,10 @@ describe('FolderPathResolver', () => {
       const result = replaceRootLabel(segments, '営業部サイト');
 
       // Then: 検証
-      expect(result[0]).toEqual({ label: '営業部サイト', url: null });
+      expect(result[0]).toEqual({
+        label: '営業部サイト',
+        url: segments[0].url,
+      });
       expect(result.slice(1)).toEqual(segments.slice(1));
     });
 
@@ -216,6 +266,19 @@ describe('FolderPathResolver', () => {
       // Then: 検証
       expect(link).toBe(
         'https://contoso.sharepoint.com/sites/TeamA/Documents/ProjectX/Design/a%20b%231%25%3F%2Fx.docx?web=1'
+      );
+    });
+
+    it('トップ階層(idなし)でも、ライブラリ直下のアイテムのURLを構築する', () => {
+      // Given: 準備
+      const context = resolvePageContext(SHAREPOINT_TOP_URL)!;
+
+      // When: 実行
+      const link = buildItemLink(context, 'General');
+
+      // Then: 検証
+      expect(link).toBe(
+        'https://benriya7.sharepoint.com/sites/msteams_fc25dc/Shared%20Documents/General?web=1'
       );
     });
 
